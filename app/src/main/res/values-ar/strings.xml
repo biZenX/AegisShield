@@ -36,4 +36,10 @@
     <string name="package_hint">اسم الحزمة، مثلاً com.example.app</string>
     <string name="excluded_note">تُطبّق التغييرات عند إعادة تشغيل الحماية.</string>
     <string name="disclaimer">تستخدم تصفية DNS خادم الشبكة الحالية. قد تتجاوزها اتصالات DNS المشفرة وعناوين IP المباشرة.</string>
+    <string name="bandwidth_estimate_note">تقدير بمقدار 10 كيب لكل طلب محظور، وليس قياساً فعلياً للبيانات.</string>
+    <string name="allow_rules">النطاقات المسموح بها</string>
+    <string name="regex_rules">أنماط النطاقات المحظورة</string>
+    <string name="regex_description">تطابق الأنماط اسم النطاق كاملاً بعد توحيده. لقواعد السماح الأولوية.</string>
+    <string name="regex_hint">نمط RE2</string>
+    <string name="invalid_regex">أدخل نمط RE2 صالحاً لا يزيد على 128 حرفاً. الحد الأقصى 32 نمطاً.</string>
 </resources>
