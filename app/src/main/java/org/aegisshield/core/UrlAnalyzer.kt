@@ -23,7 +23,7 @@ object UrlAnalyzer {
         if ('@' in authority) risks += UrlRisk.USER_INFO
         val unicode = IDN.toUnicode(host)
         val mixedLabel = unicode.split('.').any { label ->
-            val scripts = label.codePoints().toArray().mapNotNull { cp ->
+            val scripts = label.codePoints().toArray().asSequence().mapNotNull { cp ->
                 if (!Character.isLetter(cp)) null else Character.UnicodeScript.of(cp)
             }.filterNot { it == Character.UnicodeScript.COMMON || it == Character.UnicodeScript.INHERITED }.toSet()
             scripts.size > 1
