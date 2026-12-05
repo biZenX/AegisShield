@@ -20,6 +20,10 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    sourceSets {
+        getByName("debug").java.srcDir(layout.buildDirectory.dir("generated/source/proto/debug/java"))
+        getByName("release").java.srcDir(layout.buildDirectory.dir("generated/source/proto/release/java"))
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -28,6 +32,9 @@ android {
     kotlinOptions { jvmTarget = "17" }
     testOptions { unitTests.all { it.useJUnitPlatform() } }
 }
+
+tasks.matching { it.name == "kspDebugKotlin" }.configureEach { dependsOn("generateDebugProto") }
+tasks.matching { it.name == "kspReleaseKotlin" }.configureEach { dependsOn("generateReleaseProto") }
 
 protobuf {
     protoc { artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}" }
