@@ -26,6 +26,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import org.aegisshield.MainActivity
 import org.aegisshield.R
 import org.aegisshield.core.DomainTrie
@@ -71,7 +72,7 @@ class AegisVpnService : VpnService() {
         rules = DomainTrie(dao.ruleList())
         val builder = Builder().setSession(getString(R.string.app_name))
             .addAddress("10.111.222.1", 32).addDnsServer("10.111.222.2")
-            .addRoute("10.111.222.2", 32).setMtu(1500)
+            .addRoute("10.111.222.2", 32).setMtu(1500).setBlocking(true)
         for (packageName in settings.data.first().excludedAppsList) {
             try { builder.addDisallowedApplication(packageName) } catch (_: PackageManager.NameNotFoundException) { }
         }
@@ -82,31 +83,43 @@ class AegisVpnService : VpnService() {
         val input = FileInputStream(descriptor.fileDescriptor)
         val output = FileOutputStream(descriptor.fileDescriptor)
         val buffer = ByteArray(32767)
+        val inFlight = Semaphore(64)
         while (true) {
             val length = input.read(buffer)
             if (length <= 0) break
             val query = DnsPackets.parse(buffer.copyOf(length)) ?: continue
-            val response = if (rules.contains(query.domain)) {
-                dao.addEvent(ShieldEvent(kind = "blocked", detail = query.domain))
-                DnsPackets.blocked(query)
-            } else {
+            if (!inFlight.tryAcquire()) continue
+            scope.launch {
                 try {
-                    DatagramSocket().use { socket ->
-                        check(protect(socket))
-                        network.bindSocket(socket)
-                        socket.soTimeout = 2500
-                        socket.connect(upstream, 53)
-                        socket.send(DatagramPacket(query.dns, query.dns.size))
-                        val bytes = ByteArray(4096)
-                        val packet = DatagramPacket(bytes, bytes.size)
-                        socket.receive(packet)
-                        bytes.copyOf(packet.length).takeIf {
-                            it.size >= 12 && it[0] == query.dns[0] && it[1] == query.dns[1]
-                        }
+                    val response = if (rules.contains(query.domain)) {
+                        dao.addEvent(ShieldEvent(kind = "blocked", detail = query.domain))
+                        DnsPackets.blocked(query)
+                    } else {
+                        try {
+                            DatagramSocket().use { socket ->
+                                check(protect(socket))
+                                network.bindSocket(socket)
+                                socket.soTimeout = 2500
+                                socket.connect(upstream, 53)
+                                socket.send(DatagramPacket(query.dns, query.dns.size))
+                                val bytes = ByteArray(4096)
+                                val packet = DatagramPacket(bytes, bytes.size)
+                                socket.receive(packet)
+                                bytes.copyOf(packet.length).takeIf {
+                                    it.size >= 12 && it[0] == query.dns[0] && it[1] == query.dns[1]
+                                }
+                            }
+                        } catch (_: Exception) { null }
                     }
-                } catch (_: Exception) { null }
+                    if (response != null) DnsPackets.response(query, response)?.let { packet ->
+                        synchronized(output) { output.write(packet) }
+                    }
+                } catch (_: Exception) {
+                    // The tunnel may close while a DNS request is in flight.
+                } finally {
+                    inFlight.release()
+                }
             }
-            if (response != null) DnsPackets.response(query, response)?.let { output.write(it) }
         }
         stopSelf()
     }
