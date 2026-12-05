@@ -24,6 +24,11 @@ class FilterTest {
         assertFalse(trie.contains("host3000.example.test"))
     }
 
+    @Test fun `trie refuses entries beyond its fixed node capacity`() {
+        val domains = (0 until DomainTrie.MAX_NODES + 1).map { "entry$it.example.test" }
+        assertThrows(IllegalArgumentException::class.java) { DomainTrie(domains) }
+    }
+
     @Test fun `allow domain overrides blocks and expression`() {
         val filter = DomainFilter(listOf("ads.example"), listOf("track.example"), listOf("safe.ads.example"), listOf(".*\\.evil\\.example"))
         assertTrue(filter.blocks("ads.example"))

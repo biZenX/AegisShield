@@ -21,7 +21,8 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val enabled = context.getSharedPreferences("protection", Context.MODE_PRIVATE).getBoolean("enabled", false)
         if (intent.action != Intent.ACTION_BOOT_COMPLETED || !enabled) return
-        if (BootPolicy.shouldRestart(intent.action, enabled, VpnService.prepare(context) == null)) {
+        val permissionGranted = try { VpnService.prepare(context) == null } catch (_: SecurityException) { false }
+        if (BootPolicy.shouldRestart(intent.action, enabled, permissionGranted)) {
             try {
                 ContextCompat.startForegroundService(context, Intent(context, AegisVpnService::class.java))
                 return
