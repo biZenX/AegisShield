@@ -1,0 +1,7 @@
+syntax = "proto3";
+option java_package = "org.aegisshield.data";
+option java_multiple_files = true;
+message ShieldSettings {
+  bool advanced_mode = 1;
+  repeated string excluded_apps = 2;
+}
