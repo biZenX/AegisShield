@@ -13,9 +13,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
+      - name: Test and assemble
+        run: |
+          set +e
+          set -o pipefail
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace --console=plain 2>&1 | tee gradle-ci.log
+          result=${PIPESTATUS[0]}
+          if [ "$result" -ne 0 ]; then
+            python3 .github/scripts/gradle-diagnostics.py gradle-ci.log
+          fi
+          exit "$result"
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug
