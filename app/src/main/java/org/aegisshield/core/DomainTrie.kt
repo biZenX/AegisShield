@@ -75,7 +75,7 @@ class DomainTrie(domains: Iterable<String>) {
                 if (labels[starts[node] + index].toInt() != key[position + index].code) return false
             }
             position += lengths[node]
-            if (terminal[node] != 0) return true
+            if (terminal[node].toInt() != 0) return true
             parent = node
         }
         return false
