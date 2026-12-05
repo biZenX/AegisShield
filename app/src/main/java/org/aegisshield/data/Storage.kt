@@ -17,6 +17,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.google.protobuf.InvalidProtocolBufferException
 import dagger.Module
 import dagger.Provides
@@ -38,6 +40,9 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 @Entity(tableName = "rules")
 data class DomainRule(@PrimaryKey val domain: String)
 
+@Entity(tableName = "custom_filters", primaryKeys = ["kind", "value"])
+data class CustomFilter(val kind: String, val value: String)
+
 @Entity(tableName = "events")
 data class ShieldEvent(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -52,12 +57,16 @@ interface ShieldDao {
     @Query("SELECT domain FROM rules") suspend fun ruleList(): List<String>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addRule(rule: DomainRule)
     @Query("DELETE FROM rules WHERE domain = :domain") suspend fun removeRule(domain: String)
+    @Query("SELECT * FROM custom_filters ORDER BY kind, value") fun filters(): Flow<List<CustomFilter>>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addFilter(filter: CustomFilter)
+    @Query("DELETE FROM custom_filters WHERE kind = :kind AND value = :value") suspend fun removeFilter(kind: String, value: String)
+    @Query("SELECT COUNT(*) FROM events WHERE kind = 'blocked'") fun blockedTotal(): Flow<Long>
     @Insert suspend fun addEvent(event: ShieldEvent)
     @Query("SELECT COUNT(*) FROM events WHERE kind = :kind AND (:kind != 'flagged' OR detail != '')") fun count(kind: String): Flow<Int>
     @Query("SELECT * FROM events ORDER BY id DESC LIMIT 100") fun events(): Flow<List<ShieldEvent>>
 }
 
-@Database(entities = [DomainRule::class, ShieldEvent::class], version = 1, exportSchema = false)
+@Database(entities = [DomainRule::class, CustomFilter::class, ShieldEvent::class], version = 2, exportSchema = false)
 abstract class ShieldDatabase : RoomDatabase() { abstract fun dao(): ShieldDao }
 
 object SettingsSerializer : Serializer<ShieldSettings> {
@@ -108,8 +117,13 @@ private object DatabaseKey {
 object StorageModule {
     @Provides @Singleton fun database(@ApplicationContext context: Context): ShieldDatabase {
         System.loadLibrary("sqlcipher")
+        val migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS custom_filters (kind TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(kind, value))")
+            }
+        }
         return Room.databaseBuilder(context, ShieldDatabase::class.java, "shield.db")
-            .openHelperFactory(SupportOpenHelperFactory(DatabaseKey.get(context))).build()
+            .openHelperFactory(SupportOpenHelperFactory(DatabaseKey.get(context))).addMigrations(migration).build()
     }
     @Provides fun dao(database: ShieldDatabase): ShieldDao = database.dao()
     @Provides @Singleton fun settings(@ApplicationContext context: Context): DataStore<ShieldSettings> = context.shieldSettings

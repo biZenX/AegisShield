@@ -1,0 +1,8 @@
+# Selected ad and tracking domains; see README for source and update policy.
+ad.doubleclick.net
+pagead2.googlesyndication.com
+www.google-analytics.com
+ssl.google-analytics.com
+analytics.twitter.com
+ads.yahoo.com
+bat.bing.com

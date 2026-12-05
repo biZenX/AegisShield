@@ -15,6 +15,7 @@ protobuf = "4.28.3"
 protobufPlugin = "0.9.4"
 coroutines = "1.9.0"
 junit = "5.11.3"
+re2j = "1.9"
 
 [libraries]
 androidx-core = { module = "androidx.core:core-ktx", version.ref = "core" }
@@ -36,6 +37,7 @@ protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+re2j = { module = "com.google.re2j:re2j", version.ref = "re2j" }
 junit-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit" }
 junit-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junit" }
 

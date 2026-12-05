@@ -36,4 +36,10 @@
     <string name="package_hint">Package name, for example com.example.app</string>
     <string name="excluded_note">Changes take effect when protection is restarted.</string>
     <string name="disclaimer">DNS filtering uses the current network’s DNS server. Encrypted DNS and direct IP connections may bypass it.</string>
+    <string name="bandwidth_estimate_note">Estimated at 10 KiB per blocked request, not actual measured traffic.</string>
+    <string name="allow_rules">Allowed domains</string>
+    <string name="regex_rules">Domain pattern blocks</string>
+    <string name="regex_description">Patterns match the entire normalized domain. Allow rules take priority.</string>
+    <string name="regex_hint">RE2 pattern</string>
+    <string name="invalid_regex">Enter a valid RE2 pattern of at most 128 characters. The limit is 32 patterns.</string>
 </resources>

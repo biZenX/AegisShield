@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.text.format.Formatter
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,7 +45,10 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 import org.aegisshield.core.DomainTrie
+import org.aegisshield.core.BandwidthEstimate
+import org.aegisshield.core.SafePattern
 import org.aegisshield.data.DomainRule
+import org.aegisshield.data.CustomFilter
 import org.aegisshield.data.ShieldDao
 import org.aegisshield.data.ShieldSettings
 import org.aegisshield.service.AegisVpnService
@@ -85,6 +89,8 @@ class MainActivity : ComponentActivity() {
         val active by AegisVpnService.active.collectAsState()
         val blocked by remember { dao.count("blocked") }.collectAsStateWithLifecycle(initialValue = 0)
         val flagged by remember { dao.count("flagged") }.collectAsStateWithLifecycle(initialValue = 0)
+        val blockedTotal by remember { dao.blockedTotal() }.collectAsStateWithLifecycle(initialValue = 0L)
+        val filters by remember { dao.filters() }.collectAsStateWithLifecycle(initialValue = emptyList())
         val config by settings.data.collectAsStateWithLifecycle(initialValue = ShieldSettings.getDefaultInstance())
         val rules by remember { dao.rules() }.collectAsStateWithLifecycle(initialValue = emptyList())
         val events by remember { dao.events() }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -101,7 +107,8 @@ class MainActivity : ComponentActivity() {
                     }
                     Counter(R.string.blocked_requests, blocked.toString())
                     Counter(R.string.flagged_links, flagged.toString())
-                    Counter(R.string.saved_bandwidth, stringResource(R.string.not_available))
+                    Counter(R.string.saved_bandwidth, Formatter.formatShortFileSize(this@MainActivity, BandwidthEstimate.fromBlockedCount(blockedTotal)))
+                    Text(stringResource(R.string.bandwidth_estimate_note), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.disclaimer), style = MaterialTheme.typography.bodySmall)
                     Button(onClick = { showSettings = true }) { Text(stringResource(R.string.settings)) }
                 } else {
@@ -136,13 +143,49 @@ class MainActivity : ComponentActivity() {
                         if (invalid) Text(stringResource(R.string.invalid_domain), color = MaterialTheme.colorScheme.error)
                         Button(onClick = {
                             val normalized = DomainTrie.normalize(domain)
-                            if (normalized == null || !normalized.contains('.')) invalid = true
+                            if (normalized == null || !normalized.contains('.') || rules.size >= 4096) invalid = true
                             else { scope.launch { dao.addRule(DomainRule(normalized)) }; domain = "" }
                         }) { Text(stringResource(R.string.add)) }
                         rules.forEach { rule ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(rule, Modifier.weight(1f))
                                 TextButton(onClick = { scope.launch { dao.removeRule(rule) } }) { Text(stringResource(R.string.remove)) }
+                            }
+                        }
+                        HorizontalDivider()
+                        Text(stringResource(R.string.allow_rules), style = MaterialTheme.typography.titleMedium)
+                        var allowed by remember { mutableStateOf("") }
+                        var invalidAllowed by remember { mutableStateOf(false) }
+                        OutlinedTextField(allowed, { allowed = it; invalidAllowed = false }, label = { Text(stringResource(R.string.domain_hint)) }, isError = invalidAllowed, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        if (invalidAllowed) Text(stringResource(R.string.invalid_domain), color = MaterialTheme.colorScheme.error)
+                        Button(onClick = {
+                            val normalized = DomainTrie.normalize(allowed)
+                            if (normalized == null || !normalized.contains('.') || filters.count { it.kind == "allow" } >= 4096) invalidAllowed = true
+                            else { scope.launch { dao.addFilter(CustomFilter("allow", normalized)) }; allowed = "" }
+                        }) { Text(stringResource(R.string.add)) }
+                        filters.filter { it.kind == "allow" }.forEach { filter ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(filter.value, Modifier.weight(1f))
+                                TextButton(onClick = { scope.launch { dao.removeFilter(filter.kind, filter.value) } }) { Text(stringResource(R.string.remove)) }
+                            }
+                        }
+                        HorizontalDivider()
+                        Text(stringResource(R.string.regex_rules), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.regex_description), style = MaterialTheme.typography.bodySmall)
+                        var expression by remember { mutableStateOf("") }
+                        var invalidExpression by remember { mutableStateOf(false) }
+                        OutlinedTextField(expression, { expression = it; invalidExpression = false }, label = { Text(stringResource(R.string.regex_hint)) }, isError = invalidExpression, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        if (invalidExpression) Text(stringResource(R.string.invalid_regex), color = MaterialTheme.colorScheme.error)
+                        Button(onClick = {
+                            val valid = filters.count { it.kind == "regex" } < SafePattern.MAX_PATTERNS &&
+                                runCatching { SafePattern.compile(expression) }.isSuccess
+                            if (!valid) invalidExpression = true
+                            else { scope.launch { dao.addFilter(CustomFilter("regex", expression)) }; expression = "" }
+                        }) { Text(stringResource(R.string.add)) }
+                        filters.filter { it.kind == "regex" }.forEach { filter ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(filter.value, Modifier.weight(1f))
+                                TextButton(onClick = { scope.launch { dao.removeFilter(filter.kind, filter.value) } }) { Text(stringResource(R.string.remove)) }
                             }
                         }
                         HorizontalDivider()

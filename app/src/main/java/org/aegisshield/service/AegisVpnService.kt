@@ -25,11 +25,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import org.aegisshield.MainActivity
 import org.aegisshield.R
-import org.aegisshield.core.DomainTrie
+import org.aegisshield.core.DomainFilter
 import org.aegisshield.data.ShieldDao
 import org.aegisshield.data.ShieldEvent
 import org.aegisshield.data.ShieldSettings
@@ -41,7 +42,7 @@ class AegisVpnService : VpnService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var tunnel: ParcelFileDescriptor? = null
     private var started = false
-    @Volatile private var rules = DomainTrie(emptyList())
+    @Volatile private var rules: DomainFilter? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -51,10 +52,18 @@ class AegisVpnService : VpnService() {
         }
         if (started) return START_NOT_STICKY
         started = true
-        startForeground(1, notification())
-        scope.launch { dao.rules().collect { rules = DomainTrie(it) } }
+        try {
+            startForeground(1, notification())
+        } catch (_: RuntimeException) {
+            if (getSharedPreferences("protection", MODE_PRIVATE).getBoolean("enabled", false)) showRestartReminder(this)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         scope.launch {
-            try { runTunnel() } catch (_: Exception) { stopSelf() }
+            try { runTunnel() } catch (_: Exception) {
+                if (getSharedPreferences("protection", MODE_PRIVATE).getBoolean("enabled", false)) showRestartReminder(this@AegisVpnService)
+                stopSelf()
+            }
         }
         return START_NOT_STICKY
     }
@@ -69,7 +78,15 @@ class AegisVpnService : VpnService() {
         } ?: throw IllegalStateException("No IPv4 DNS server")
         val upstream = connectivity.getLinkProperties(network)?.dnsServers?.firstOrNull(DnsPackets::ipv4)
             ?: throw IllegalStateException("No IPv4 DNS server")
-        rules = DomainTrie(dao.ruleList())
+        val starter = assets.open("default_blocklist.txt").bufferedReader().useLines { lines ->
+            lines.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
+        }
+        val filterUpdates = combine(dao.rules(), dao.filters()) { blocked, custom ->
+            DomainFilter(starter, blocked, custom.filter { it.kind == "allow" }.map { it.value },
+                custom.filter { it.kind == "regex" }.map { it.value })
+        }
+        rules = filterUpdates.first()
+        scope.launch { filterUpdates.collect { rules = it } }
         val builder = Builder().setSession(getString(R.string.app_name))
             .addAddress("10.111.222.1", 32).addDnsServer("10.111.222.2")
             .addRoute("10.111.222.2", 32).setMtu(1500).setBlocking(true)
@@ -91,7 +108,7 @@ class AegisVpnService : VpnService() {
             if (!inFlight.tryAcquire()) continue
             scope.launch {
                 try {
-                    val response = if (rules.contains(query.domain)) {
+                    val response = if (rules?.blocks(query.domain) == true) {
                         dao.addEvent(ShieldEvent(kind = "blocked", detail = query.domain))
                         DnsPackets.blocked(query)
                     } else {
@@ -140,7 +157,11 @@ class AegisVpnService : VpnService() {
         scope.cancel()
         super.onDestroy()
     }
-    override fun onRevoke() { stopSelf(); super.onRevoke() }
+    override fun onRevoke() {
+        getSharedPreferences("protection", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+        stopSelf()
+        super.onRevoke()
+    }
     companion object {
         const val ACTION_STOP = "org.aegisshield.STOP"
         const val CHANNEL = "protection"
