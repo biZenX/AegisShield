@@ -53,7 +53,7 @@ interface ShieldDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addRule(rule: DomainRule)
     @Query("DELETE FROM rules WHERE domain = :domain") suspend fun removeRule(domain: String)
     @Insert suspend fun addEvent(event: ShieldEvent)
-    @Query("SELECT COUNT(*) FROM events WHERE kind = :kind") fun count(kind: String): Flow<Int>
+    @Query("SELECT COUNT(*) FROM events WHERE kind = :kind AND (:kind != 'flagged' OR detail != '')") fun count(kind: String): Flow<Int>
     @Query("SELECT * FROM events ORDER BY id DESC LIMIT 100") fun events(): Flow<List<ShieldEvent>>
 }
 

@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import org.aegisshield.MainActivity
 import org.aegisshield.R
 import org.aegisshield.core.ScamScorer
+import org.aegisshield.core.UrlAnalyzer
 import org.aegisshield.data.ShieldDao
 import org.aegisshield.data.ShieldEvent
 
@@ -33,7 +34,7 @@ class NotificationGuard : NotificationListenerService() {
         val result = ScamScorer.assess(text.take(10000))
         if (!result.highRisk) return
         scope.launch {
-            dao.addEvent(ShieldEvent(kind = "flagged", detail = result.urls.firstOrNull()?.take(512) ?: ""))
+            dao.addEvent(ShieldEvent(kind = "flagged", detail = result.urls.firstOrNull()?.let { UrlAnalyzer.analyze(it).host } ?: ""))
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel("alerts", getString(R.string.alert_channel), NotificationManager.IMPORTANCE_DEFAULT))
             val open = PendingIntent.getActivity(this@NotificationGuard, 1, Intent(this@NotificationGuard, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

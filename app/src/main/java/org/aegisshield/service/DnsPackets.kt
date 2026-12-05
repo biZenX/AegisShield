@@ -34,7 +34,9 @@ object DnsPackets {
         return Query(packet, header, dns, labels.joinToString("."))
     }
     fun blocked(query: Query): ByteArray {
-        val answer = query.dns.copyOf()
+        var end = 12
+        while (end < query.dns.size && query.dns[end].toInt() != 0) end += 1 + (query.dns[end].toInt() and 255)
+        val answer = query.dns.copyOfRange(0, end + 5)
         answer[2] = ((answer[2].toInt() and 0x79) or 0x80).toByte()
         answer[3] = ((answer[3].toInt() and 0x10) or 0x83).toByte()
         for (i in 6..11) answer[i] = 0

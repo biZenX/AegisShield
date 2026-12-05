@@ -22,10 +22,13 @@ object UrlAnalyzer {
         val risks = mutableSetOf<UrlRisk>()
         if ('@' in authority) risks += UrlRisk.USER_INFO
         val unicode = IDN.toUnicode(host)
-        val scripts = unicode.codePoints().toArray().mapNotNull { cp ->
-            if (!Character.isLetter(cp)) null else Character.UnicodeScript.of(cp)
-        }.filterNot { it == Character.UnicodeScript.COMMON || it == Character.UnicodeScript.INHERITED }.toSet()
-        if (scripts.size > 1) risks += UrlRisk.MIXED_SCRIPT
+        val mixedLabel = unicode.split('.').any { label ->
+            val scripts = label.codePoints().toArray().mapNotNull { cp ->
+                if (!Character.isLetter(cp)) null else Character.UnicodeScript.of(cp)
+            }.filterNot { it == Character.UnicodeScript.COMMON || it == Character.UnicodeScript.INHERITED }.toSet()
+            scripts.size > 1
+        }
+        if (mixedLabel) risks += UrlRisk.MIXED_SCRIPT
         val labels = host.split('.')
         if (labels.last() in suspiciousTlds) risks += UrlRisk.SUSPICIOUS_TLD
         if (labels.size > 4) risks += UrlRisk.DEEP_SUBDOMAIN

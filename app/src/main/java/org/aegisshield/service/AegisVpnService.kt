@@ -43,7 +43,11 @@ class AegisVpnService : VpnService() {
     @Volatile private var rules = DomainTrie(emptyList())
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        if (intent?.action == ACTION_STOP) {
+            getSharedPreferences("protection", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (started) return START_NOT_STICKY
         started = true
         startForeground(1, notification())
@@ -74,6 +78,7 @@ class AegisVpnService : VpnService() {
         val descriptor = builder.establish() ?: throw IllegalStateException("VPN permission not granted")
         tunnel = descriptor
         active.value = true
+        getSharedPreferences("protection", MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
         val input = FileInputStream(descriptor.fileDescriptor)
         val output = FileOutputStream(descriptor.fileDescriptor)
         val buffer = ByteArray(32767)

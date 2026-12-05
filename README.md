@@ -1,2 +1,31 @@
-# AegisShield
-Offline Android firewall and anti-phishing guard built with Kotlin and Jetpack Compose. Intercepts DNS packets and analyzes URLs/notifications locally.
+# Aegis Shield
+
+Aegis Shield is an experimental Android DNS filtering and notification analysis application. It is not yet a production security product. Do not rely on it as the sole protection for sensitive devices or communications.
+
+## Build
+
+The project targets API 35 with a minimum of API 26 and uses JDK 17. With Android SDK platform 35 and build tools 35.0.0 installed, run:
+
+```sh
+./gradlew testDebugUnitTest assembleDebug
+```
+
+GitHub Actions runs these commands on pushes and pull requests and uploads the debug APK when they succeed. Compatibility with Android versions newer than API 35, including Android 17, requires device testing; it is not guaranteed by the compile target.
+
+## Operation
+
+Enable DNS protection on the home screen and approve Android's VPN prompt. In Settings, enable Advanced mode to add blocked domains and view recent events. Rules match the domain and its subdomains. There is no bundled blocklist; without user-defined rules, no domain is blocked. Excluded app package names take effect after restarting protection. Notification scanning requires the separate notification-access permission. Android notification permission is also needed to display alerts on Android 13 and later.
+
+The VPN routes only traffic addressed to its virtual DNS endpoint. Other traffic is not sent through a remote VPN server. For allowed queries, DNS packets are forwarded to an IPv4 DNS server obtained from the active physical network, so DNS resolution is not offline and the network's DNS provider can see those queries. The app does not configure a third-party DNS provider. The selected network and upstream DNS are fixed until protection is restarted; network changes can interrupt resolution.
+
+## Limitations and privacy
+
+* Filtering covers unfragmented IPv4 UDP queries sent to the VPN's virtual DNS server. DNS over HTTPS, DNS over TLS, direct IP connections, applications using their own resolvers, IPv6 DNS traffic, and TCP DNS can bypass filtering or fail. Private DNS may interfere with operation. The VPN must not be used as a guarantee that all DNS is filtered.
+* The in-memory reversed-label trie is not a compressed, memory-budgeted blocklist. Large rule sets have not been profiled and may consume significant memory. Regex rules are not implemented.
+* Notification heuristics are deterministic and can miss scams or flag legitimate messages. They do not contact a server. Scanning depends on notification content exposed by Android and does not inspect all messages or links. The share action sends a generic text warning, not the original notification or an image.
+* Blocked domains and flagged URL hostnames are stored as events in a SQLCipher-encrypted Room database. Notification bodies and URL query strings are not stored. Events currently have no automatic retention limit. App backup is disabled; uninstalling the app removes its data. Encryption keys are wrapped using Android Keystore.
+* The blocked-request and flagged-link counts come from recorded events. Saved bandwidth is not measured. The counts are not estimates of all network activity.
+* After reboot the app posts a reminder if protection had been active; it does not silently start a VPN from the background. The reminder and alerts can be suppressed by notification permissions or system policy. Manufacturer settings links are best-effort and vary by device.
+* The implementation has not undergone a security audit, device compatibility testing, or resource profiling. Foreground-service restrictions, VPN behavior, and OEM settings differ across releases and devices.
+
+The application requests Internet access to forward DNS queries, network state access to find the network DNS server, VPN approval to create a local interface, and optional notification access to scan notifications. It does not upload notification content to an application server.

@@ -9,7 +9,7 @@ import android.provider.Settings
 import java.util.Locale
 
 object DeviceSettings {
-    fun battery(context: Context): Intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+    fun battery(): Intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
     fun notificationAccess(): Intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
     fun autostart(context: Context): Intent? {
         val component = when (Build.MANUFACTURER.lowercase(Locale.ROOT)) {
